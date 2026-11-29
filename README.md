@@ -325,5 +325,5 @@ MIT — 详见 [LICENSE](LICENSE)。B 站相关名称归其各自所有者。
 - 🎬 [bili-subtitle-universal](https://github.com/huanweide/bili-subtitle-universal) · 全网视频字幕提取（浏览器点一下，含 YouTube）
 - 🔴 [live-subtitle](https://github.com/huanweide/live-subtitle) · 直播 / 会议实时中文字幕（本地识别）
 - 🎓 [zhihuishu-helper](https://github.com/huanweide/zhihuishu-helper) · 智慧树网课自动播放 / 断点续播
-- 🩺 [family-showcase](https://github.com/huanweide/family-showcase) · 代码健康工具总览
+- 🩺 [family-showcase](https://github.com/huanweide/huanweide) · 代码健康工具总览
 - 📦 [全部仓库](https://github.com/huanweide?tab=repositories)
