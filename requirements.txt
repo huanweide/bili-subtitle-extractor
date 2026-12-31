@@ -2,3 +2,6 @@
 
 # 音频下载增强（推荐安装）
 # yt-dlp>=2024.0.0
+
+# 本地 ASR 语音转文字（可选，免 API Key，真实时间戳，内置 PyAV 无需单独安装 ffmpeg）
+# faster-whisper>=1.0.0

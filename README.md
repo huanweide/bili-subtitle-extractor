@@ -1,329 +1,290 @@
-<p align="center">
-  <img src="assets/banner.svg" alt="bili-subtitle-extractor — B站字幕提取命令行版">
-</p>
+**中文** · [English](./README_EN.md)
 
-**English** · [README_EN.md](./README_EN.md)
+# B站字幕提取器
 
-# 🐍 B站字幕提取器 · 命令行版
-
-> **BV 号进去，SRT + TXT + JSON 出来。**
-> 有官方字幕直接下载，没有就下载音频走 ASR 语音转文字——**一条命令，可批量、可写进定时任务**。
+> **浏览器打开即用，粘贴链接自动提取 BV 号，一键获取官方 / AI 字幕或转写无字幕视频，输出 `SRT + TXT + JSON`。**
+> 核心与 Web 服务均基于 **Python 3.10+ 标准库零强制依赖**；主推本地 **Web 可视化界面**，同时保留 **CLI 命令行版** 便于批量脚本与定时任务。
 
 [![CI](https://github.com/huanweide/bili-subtitle-extractor/actions/workflows/ci.yml/badge.svg)](https://github.com/huanweide/bili-subtitle-extractor/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/huanweide/bili-subtitle-extractor)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![tests](https://img.shields.io/badge/tests-33%2F33-3a8ee6)](tests/test_extractor.py)
+[![tests](https://img.shields.io/badge/tests-104%2F104-3a8ee6)](tests/)
 [![Deps](https://img.shields.io/badge/deps-zero--stdlib--core-4ecca3)](https://github.com/huanweide/bili-subtitle-extractor)
 
+<p align="center">
+  <img src="assets/web-ui.jpg" alt="B站字幕提取器 Web 界面截图" width="820">
+</p>
 
-**自动流程**：`BV 号 / URL → 拉视频信息与分P → 检测字幕 →（有）下载解析 →（无）下音频 → ASR 转写 → 落盘三件套`
-
-[30 秒看懂](#30-秒看懂) · [它能做什么](#它能做什么) · [特性](#特性-features) · [快速开始](#快速开始-quick-start) · [CLI 速查](#cli-命令速查) · [架构](#架构-architecture) · [选哪个](#python-还是-js) · [路线图](#路线图-roadmap)
-
----
-
-## 🎯 30 秒看懂
-
-```text
-之前 · 想拿一个 20 P 课程合集的文字稿
-─────────────────────────────────────────────
-  浏览器脚本   打开一页 → 点一下 → 复制 → 下一页 → 重复 20 次
-  手写脚本     自己啃 B站 API、签名、分P cid、字幕 JSON → 一下午
-
-之后 · 一条命令
-─────────────────────────────────────────────
-$ python bili_subtitle_extractor.py BV1xx411c7mD --page all
-
-[1/5] 获取视频信息...
-  标题: 【公开课】...
-  UP主: XXX  |  分P数: 20
-── 第 1P: 第 1 讲 (cid=123456) ──
-[2/5] 检测字幕...
-  发现字幕 (中文（简体）)，直接提取
-[5/5] 保存字幕...
-  ✓ 保存到: output/BV1xx411c7mD_p1_第 1 讲
-==================================================
-完成! 共处理 20 个分P
-
-$ ls output/BV1xx411c7mD_p1_第\ 1\ 讲/
-subtitle.srt   subtitle.txt   metadata.json
-```
-
-**一句话差别**：浏览器脚本解决「随手点一下」，本项目解决「一次拿一堆、还要能写进脚本」。
+[核心亮点](#核心亮点) · [Web 快速开始](#web-快速开始) · [Web 界面与功能](#web-界面与功能) · [无字幕 ASR 配置](#无字幕-asr-配置) · [CLI 命令行版](#cli-命令行版次要) · [输出与目录结构](#输出与目录结构) · [架构与测试](#架构与测试) · [安全与隐私](#安全与隐私)
 
 ---
 
-## 它能做什么
+## 核心亮点
 
-**场景 1 · 单个视频，有官方字幕**
-
-```
-User: python bili_subtitle_extractor.py BV1xx411c7mD
-  → 拉视频信息（标题 / UP主 / 分P cid）
-  → 检测字幕轨道：AI 中文字幕 > 中文（自动生成）> 中文（手动）> 任意字幕
-  → 下载字幕 JSON → 用原始时间戳生成 SRT + 纯文本 TXT
-  → 落盘 output/{BV}_p{页}_{标题}/ 三件套
-```
-
-**场景 2 · 无字幕视频，走 ASR**
-
-```
-User: python bili_subtitle_extractor.py BV1xx411c7mD --asr-key sk-xxx
-  → 检测字幕：无
-  → 从 DASH 接口取最低码率音频流（ASR 不需要高音质，省时省流量）
-  → 直链下载（支持断点续传）/ 或 --use-yt-dlp 兜底
-  → 送硅基流动 SenseVoiceSmall 转写 → 按中文标点断句 → SRT + TXT
-  → 清掉临时音频
-```
-
-**场景 3 · 先看看有什么，再决定下不下**
-
-```
-User: python bili_subtitle_extractor.py BV1xx411c7mD --list
-  → 标题 / UP主 / 分P数
-  → 每个分P列出可用字幕语言，或明确写「无 → 需要 ASR」
-```
+- **零依赖 Web 服务**：`python web_app.py` 即可启动本地网页，无需安装 Flask / FastAPI 或前端构建工具。
+- **BV 号提取自动联动**：粘贴含追踪参数的完整 B站链接、任意带 BV 号文本或纯 BV 号，自动解析标准 12 位 BV 号及 `?p=N` 分P，并同步到提取栏。
+- **官方字幕直提 + 无字幕 ASR**：优先提取官方 / AI 中文字幕（真实时间戳）；无字幕时自动下载最低码率音轨并走 **本地 `faster-whisper`**（免 Key、真实时间戳、Web 一键安装/卸载）或 **硅基流动 API**。
+- **单视频、全分P与合集批量提取**：查询视频信息时自动识别所属合集（`ugc_season`），支持分栏筛选、批量勾选、后台进度条、实时日志与单集失败跳过继续。
+- **并行预取与批处理加速**：多分P / 合集默认开启跨任务并行预下载（`prefetch=2`）与 `faster-whisper` 批处理推理（`batch_size=4`），将网络下载与 GPU 转写重叠执行。
+- **三件套输出与历史管理**：落盘 `subtitle.srt` + `subtitle.txt` + `metadata.json`，Web 端支持格式切换预览、复制、下载以及带确认弹窗的历史删除。
+- **兼顾自动化场景**：提供功能对齐的 [CLI 命令行版](#cli-命令行版次要)，方便写进脚本、CI 或定时任务。
 
 ---
 
-## 特性 / Features
+## Web 快速开始
 
-- **零依赖内核 (stdlib-only)** — 核心链路只用 Python 3.10+ 标准库，**不用 `pip install` 任何东西就能跑**；`yt-dlp` 只是可选增强（`--use-yt-dlp`）。
-- **三件套落盘 (SRT + TXT + JSON)** — SRT 带原始时间戳可直接挂播放器，TXT 是纯文本方便喂给 AI，JSON 存 BV/aid/cid/UP主/来源等元信息便于后续脚本消费。
-- **字幕择优闸门 (find_best_subtitle)** — AI 中文字幕 → 中文（自动生成）→ 中文（手动）→ 任意字幕，按优先级挑，不是抓到第一条就用。
-- **全分P批处理 (`--page all`)** — 一条命令跑完整个合集；单 P 越界会明确报「页码 N 超出范围 (1-M)」，不静默下错。
-- **音频取最低码率 (bandwidth-min)** — ASR 不需要高音质，自动挑 DASH 里带宽最低的音轨，省时间省流量。
-- **直链下载带断点续传 (Range)** — 复用已下载部分；服务端不支持 Range 返回 200 时从头覆盖，不会写出半截拼接的坏文件。
-- **本地缓存层 (Cache)** — 视频信息缓存 24 小时（`CACHE_TTL`），重复跑不重复请求；缓存文件损坏或过期会当成未命中，不会把脏数据当结果。
-- **代理与 SSL 可控** — `--proxy` 对所有下载与 API 请求生效（不只是 yt-dlp）；`--no-ssl-verify` 留给被迫的中间人环境，默认仍是校验开启。
-
----
-
-## 快速开始 / Quick Start
-
-### 安装
+### 1. 克隆并启动
 
 ```bash
 git clone https://github.com/huanweide/bili-subtitle-extractor.git
 cd bili-subtitle-extractor
-# 核心功能无需 pip install；只有音频兜底下载才需要 yt-dlp：
-pip install yt-dlp          # 可选
+python web_app.py
 ```
 
-### 一条命令跑起来
+启动后会默认监听 `http://127.0.0.1:8000/` 并自动打开浏览器。
+
+> **环境说明**
+> - 核心运行只需 **Python 3.10+**，无需强制 `pip install`。
+> - Web 端选择输出文件夹调用系统原生 `tkinter` 文件对话框（Windows / macOS 官方安装包自带；精简版 Linux 如缺失可安装 `python3-tk`）。
+> - 虚拟环境启动时将 `python` 替换为对应解释器即可（如 Windows `.venv\Scripts\python.exe web_app.py`）。
+> - 可选增强依赖见 [`requirements.txt`](requirements.txt)：`faster-whisper`（本地 ASR，推荐直接在 Web 界面一键安装）和 `yt-dlp`（音频兜底下载）。
+
+### 2. Web 启动参数
+
+| 参数 | 说明 | 默认 |
+|---|---|---|
+| `--host` | 监听地址 | `127.0.0.1` |
+| `--port` | 监听端口 | `8000` |
+| `--no-open` | 启动时不自动打开浏览器 | 关（默认自动打开） |
 
 ```bash
-python bili_subtitle_extractor.py BV1xx411c7mD
-# 也可以直接贴 URL
-python bili_subtitle_extractor.py https://www.bilibili.com/video/BV1xx411c7mD
-```
-
-示例输出（取自脚本真实打印）：
-
-```text
-[1/5] 获取视频信息...
-  标题: 示例视频标题
-  UP主: 示例UP  |  分P数: 3
-── 第 1P: 第一部分 (cid=111111) ──
-[2/5] 检测字幕...
-  发现字幕 (中文（简体）)，直接提取
-[5/5] 保存字幕...
-  ✓ 保存到: output/BV1xx411c7mD_p1_第一部分
-
-==================================================
-完成! 共处理 1 个分P
-  output/BV1xx411c7mD_p1_第一部分
-```
-
-### 无字幕时配 ASR Key
-
-```bash
-export SILICONFLOW_API_KEY="sk-xxx"        # Linux / macOS
-$env:SILICONFLOW_API_KEY="sk-xxx"          # Windows PowerShell
-python bili_subtitle_extractor.py BV1xx411c7mD --asr-key sk-xxx   # 也可直接传参
-```
-
-> ⚠️ Key 只走环境变量或命令行参数，**不要写进仓库文件**。无字幕且没给 Key 时，脚本会明确报错而不是默默跳过。
-
-### 自测
-
-```bash
-python tests/test_extractor.py      # 33 条断言，不联网
-python bili_subtitle_extractor.py --version
-```
-
-```text
-Ran 33 tests in 0.16s
-OK
-bili-subtitle-extractor 1.0.0
+python web_app.py --port 8080 --no-open
 ```
 
 ---
 
-## CLI 命令速查
+## Web 界面与功能
+
+界面自上而下分为顶部状态栏与四个功能卡片，贴合日常「粘贴 → 查询 → 提取 → 预览/管理」的操作路径：
+
+### 1. 顶部状态栏
+
+实时展示当前版本（`v1.0.0`）与运行环境状态徽章：
+
+- **零依赖内核**：提示核心仅依赖 Python 标准库。
+- **本地 ASR 状态按钮**：实时显示 `本地 ASR 已就绪` / 未安装等状态，点击可查看或跳转安装 `faster-whisper`。
+- **`yt-dlp` 状态徽章**：检测是否已安装可选兜底下载工具 `yt-dlp`。
+
+### 2. BV 号提取模块（工具模块）
+
+- 支持粘贴含 tracking 参数的完整 B站视频链接、带 BV 号的任意文本，或直接输入纯 BV 号，通过字母数字边界校验提取标准 12 位 BV 号。
+- 链接含 `?p=N` 时自动识别分P页码，并生成不含追踪参数的纯净视频链接。
+- 默认开启 **「自动联动字幕提取」**，提取后免复制自动同步到下方主流程；关闭开关后可独立使用，并提供 **粘贴 / 清空 / 复制 BV 号 / 复制链接 / 同步到字幕提取** 操作。
+- 暂不自动展开 `b23.tv` 短链接，遇到时会提示在浏览器打开后粘贴完整链接或 BV 号。
+
+### 3. 字幕提取（主流程）
+
+- **直接输入 BV 号或完整链接**：点击 **「查询视频信息」** 可预览标题、UP主、各分P时长与可用字幕轨道；点击 **「提取字幕」** 直接执行提取。
+- **分P选择**：支持单个分P（默认第 1P）或 **全部分P**。
+- **输出目录（必选）**：点击 **「选择文件夹」** 弹出系统原生文件夹选择器；服务端仅保存内存不透明令牌，不在界面、接口或日志中暴露本机完整路径。
+- **合集（`ugc_season`）批量提取**：若查询的视频属于 B站合集，会自动展开「所属合集」面板，支持：
+  - 按分栏筛选、**全选 / 全不选 / 反选**；
+  - 设置合集内多分P视频策略（仅提 P1 或提全部分P）；
+  - 后台异步任务执行，实时展示进度条、完成统计、总耗时与逐集日志；单集失败自动跳过继续并生成 `season_manifest.json`。
+- **无字幕快捷提示**：查询到无字幕分P且尚未就绪本地 ASR 时，视频信息面板会直接给出 **「一键安装本地 ASR」** 快捷按钮。
+
+### 4. 高级选项（无字幕 ASR、代理、缓存、下载方式）
+
+展开「高级选项」即可按需调整所有运行参数：
+
+| 选项组 | 功能与默认值 |
+|---|---|
+| **本地 ASR 管理卡片** | 展示 `faster-whisper` 安装状态、脱敏后的包环境与模型缓存位置；支持 **一键安装 / 卸载 / 重新检测** 并实时输出日志（兼容 `pip` / `uv` / `ensurepip`），安装完成后无需重启服务 |
+| **ASR 引擎** | 默认 `本地 faster-whisper`（免 Key，真实时间戳）；可选 `自动（有 Key 走硅基流动，否则本地 faster-whisper）` 或 `硅基流动 API（需 Key）` |
+| **云端 ASR Key / 模型** | 仅在选择硅基流动或 `auto` 且填写 Key 时使用，默认模型 `FunAudioLLM/SenseVoiceSmall`；Key 仅用于当前请求，不写入仓库或本地文件 |
+| **HTTP 代理（可选）** | 填写如 `http://127.0.0.1:7890`，对 API、音频下载与一键安装均生效（默认读取环境变量 `BILI_PROXY`） |
+| **本地 ASR 模型** | 默认 `small`（约 465MB）；可选 `tiny`（约 75MB）/ `base`（约 145MB）/ `small` / `medium`（约 1.5GB）/ `large-v3-turbo`（约 1.6GB）/ `large-v3`（约 3.1GB） |
+| **本地设备 / 计算精度** | 默认 `cuda`（NVIDIA 显卡）+ `float16`；纯 CPU 环境请切换为 `cpu` + `int8`；也支持 `auto` / `default` / `int8_float16` / `float32` |
+| **识别语言** | 默认 `zh-hans`（简体中文，避免中文视频输出繁体）；可选 `auto`、`zh-hant`、`zh`、`en`、`ja`、`ko`、`yue` |
+| **批处理 / 束搜索** | Batch Size 默认 `4`（可选 `1` / `4` / `8` / `16`，`>1` 时启用 `BatchedInferencePipeline` 加速）；Beam Size 默认 `5`（可选 `5` / `2` / `1`） |
+| **Silero VAD 过滤** | 默认关闭；`Batch Size > 1` 时批处理会自动启用 VAD 切分，需完全关闭请选择 `Batch Size = 1` |
+| **缓存 / 下载 / 并行** | 默认启用 **24h 本地缓存**；可选 **使用 `yt-dlp` 下载音频（兜底）**、**跳过 SSL 证书验证（不推荐）**；**预下载并行** 默认 `2`（可选 `0` / `1` / `2` / `3`） |
+
+### 5. 结果预览与下载 & 已保存字幕
+
+- **字幕结果**：提取完成后自动显示，支持在 **纯文本 (TXT) / 带时间戳 (SRT) / 元信息 (JSON)** 与多分P标签之间切换；元信息栏展示来源、时间戳模式、耗时（含 `batch=N` 徽章）等信息，支持 **复制当前内容** 以及 **下载 SRT / TXT / JSON**。
+- **已保存字幕**：选择输出文件夹后自动列出其中的字幕记录（兼容单视频目录与一层合集目录 `*_season<id>/`），支持 **刷新列表**、重新查看与 **删除**（含确认弹窗，同步清理 `.cache` 中对应缓存条目及被删空的合集目录）。
+
+---
+
+## 无字幕 ASR 配置
+
+有官方 / AI 字幕的视频**无需任何 ASR 配置**。遇到无字幕视频时，二选一即可：
+
+### 方式 A：本地 `faster-whisper`（默认推荐，免 API Key，真实时间戳）
+
+- **Web 一键安装（推荐）**：启动 `python web_app.py`，点击顶部「本地 ASR」状态按钮或展开「高级选项」中的管理卡片，点击 **「一键安装 faster-whisper」**（如需代理请先填入 HTTP 代理）。安装完成即可直接使用，无需重启服务。
+- **手动安装**：`faster-whisper` 内置 PyAV，可直接解码 `.m4a`，无需单独安装 `ffmpeg`：
+
+```bash
+pip install faster-whisper
+# 使用虚拟环境时（如 Windows）：
+# .venv\Scripts\python.exe -m pip install faster-whisper
+```
+
+- **包环境与模型缓存**：
+  - Python 包始终安装到当前运行环境（如 `.venv/Lib/site-packages`），不会改动系统全局 Python；Web 端点击 **「卸载」** 仅卸载 `faster-whisper` 包本身，不会误删共享依赖或模型缓存。
+  - 模型权重首次转写时自动下载到 Hugging Face 默认缓存目录（`~/.cache/huggingface/hub`），也可通过环境变量 `BILI_ASR_MODEL_DIR` 或 CLI 参数 `--asr-model-dir` 自定义（独立于 `output/.cache`）。
+- **硬件建议**：
+  - **NVIDIA 显卡**：保持默认 `cuda` + `float16` + `batch_size=4`（显存充足可试 `8`）。
+  - **纯 CPU**：将设备改为 `cpu`、计算精度改为 `int8`，必要时选用 `tiny` 或 `base` 模型。
+
+### 方式 B：硅基流动 API（零额外本地依赖）
+
+在 Web 高级选项中将「ASR 引擎」切换为 `硅基流动 API（需 Key）` 并填入 Key，或预先设置环境变量：
+
+```bash
+export SILICONFLOW_API_KEY="sk-xxx"        # Linux / macOS
+$env:SILICONFLOW_API_KEY="sk-xxx"          # Windows PowerShell
+```
+
+> 云端 SenseVoiceSmall 仅返回纯文本，程序会按中文标点断句生成估算时间戳，并在 `metadata.json` 与 Web 结果栏标注 `timestamp_mode: estimated`。请勿将任何 API Key 写入仓库文件。
+
+---
+
+## CLI 命令行版（次要）
+
+如果你需要在无图形界面环境、脚本、CI 或定时任务中使用，可以直接运行 `bili_subtitle_extractor.py`，与 Web 版共享同一套核心流水线。
+
+### 常用示例
+
+```bash
+# 提取单个视频第 1P（支持纯 BV 号或完整链接）
+python bili_subtitle_extractor.py BV1xx411c7mD
+python bili_subtitle_extractor.py https://www.bilibili.com/video/BV1xx411c7mD
+
+# 预览视频信息、各分P字幕轨道与所属合集（不提取）
+python bili_subtitle_extractor.py BV1xx411c7mD --list
+
+# 提取全部分P并指定输出目录
+python bili_subtitle_extractor.py BV1xx411c7mD --page all -o ./我的字幕
+
+# 提取所属合集指定集数与分栏
+python bili_subtitle_extractor.py BV1xx411c7mD --season --episodes 1-5,8 --section 正片
+
+# 无字幕视频：纯 CPU 本地 faster-whisper
+python bili_subtitle_extractor.py BV1xx411c7mD --asr-provider faster-whisper --asr-model small --asr-device cpu --asr-compute-type int8
+
+# 无字幕视频：使用硅基流动 API
+python bili_subtitle_extractor.py BV1xx411c7mD --asr-provider siliconflow --asr-key sk-xxx
+
+# 使用 yt-dlp 兜底下载音频并走代理
+python bili_subtitle_extractor.py BV1xx411c7mD --use-yt-dlp --proxy http://127.0.0.1:7890
+```
+
+### CLI 参数速查
 
 | 参数 | 说明 | 默认 |
 |---|---|---|
 | `bvid` | BV 号或包含 BV 号的 URL（必填） | — |
 | `-o, --output-dir` | 输出目录 | `./output` |
 | `-p, --page` | 分P页码，`all` 为全部 | `1` |
+| `--season` | 提取视频所属合集（`ugc_season`）中的视频字幕 | 关 |
+| `--episodes` | 合集集数选择，如 `1-5,8` | `all` |
+| `--section` | 合集分栏筛选（留空表示全部分栏） | 空 |
+| `--season-delay` | 合集相邻集请求间隔秒数 | `0.4` |
+| `--asr-provider` | ASR 引擎：`auto` / `siliconflow` / `faster-whisper` | `faster-whisper` |
 | `--asr-key` | 硅基流动 API Key | 环境变量 `SILICONFLOW_API_KEY` |
-| `--asr-model` | ASR 模型 | `FunAudioLLM/SenseVoiceSmall` |
-| `--use-yt-dlp` | 用 yt-dlp 下载音频（兜底，需自行安装） | 关 |
-| `--proxy` | HTTP 代理（对所有请求生效） | 环境变量 `BILI_PROXY` |
-| `--no-ssl-verify` | 跳过 SSL 验证（不推荐） | 关 |
-| `--list` | 仅预览视频信息与可用字幕，不提取 | 关 |
+| `--asr-model` | ASR 模型（留空按引擎默认：`FunAudioLLM/SenseVoiceSmall` / `small`） | 按引擎默认 |
+| `--asr-device` | 本地 ASR 设备：`auto` / `cpu` / `cuda` | `cuda` |
+| `--asr-compute-type` | 本地 ASR 计算精度：`default` / `int8` / `float16` / `int8_float16` / `float32` | `float16` |
+| `--asr-language` | 本地 ASR 语言代码：`auto` / `zh-hans` / `zh-hant` / `zh` / `en` / `ja` / `ko` / `yue` | `zh-hans` |
+| `--asr-model-dir` | 本地 ASR 模型缓存目录 | 环境变量 `BILI_ASR_MODEL_DIR` 或 HF 默认缓存 |
+| `--asr-vad` / `--no-asr-vad` | 开启 / 关闭本地 ASR 的 Silero VAD 静音过滤 | 关 |
+| `--asr-batch-size` | 本地 ASR 批处理大小（`1`=逐窗，`>1` 启用批处理） | `4` |
+| `--asr-beam-size` | 本地 ASR 束搜索宽度（1–10，越小越快） | `5` |
+| `--prefetch` | 合集 / 多分P并行预下载队列长度（`0`=串行） | `2` |
+| `--use-yt-dlp` | 强制使用 `yt-dlp` 下载音频（需自行安装） | 关 |
+| `--proxy` | HTTP 代理（对 API 与下载生效） | 环境变量 `BILI_PROXY` |
+| `--no-ssl-verify` | 跳过 SSL 证书验证（不推荐） | 关 |
+| `--list` | 仅列出视频信息、可用字幕与所属合集，不提取 | 关 |
 | `--cache-dir` | 缓存目录 | `./output/.cache` |
 | `-V, --version` | 打印版本 | — |
 
+**环境变量**：`SILICONFLOW_API_KEY`（硅基流动 Key）、`BILI_ASR_MODEL_DIR`（本地模型缓存目录）、`BILI_PROXY`（HTTP 代理地址）。
+
 ---
 
-## 架构 / Architecture
+## 输出与目录结构
 
-**一句话**：一条**五步直线流水线**（取信息 → 检测 → 取源 → 转写 → 落盘），中间只在「有没有字幕」这个分叉上做一次选择；长视频不靠内存扛，靠**最低码率音频 + 断点续传下载**把成本压下来。
+- **单视频 / 分P**：保存到 `{输出目录}/{BV号}_p{页码}_{标题}/`
+  - `subtitle.srt`：带时间戳字幕（官方字幕与本地 `faster-whisper` 为真实时间戳；硅基流动为估算时间戳）
+  - `subtitle.txt`：纯文本字幕，方便阅读或直接喂给 AI
+  - `metadata.json`：BV / aid / cid / UP主 / 字幕来源 / `timestamp_mode` / 分阶段与总耗时（`elapsed_seconds`、`timing`）等元信息
+- **合集（`ugc_season`）**：归档到 `{输出目录}/{合集标题}_season{season_id}/`
+  - 每个分集子目录：`{序号}_{BV号}_p{页码}_{分P标题}/`（如 `01_BV1xx..._p1_第一集/`）
+  - `season_manifest.json`：合集汇总统计、成功/缓存/失败列表与总耗时
+- **缓存**：默认保存在 `output/.cache`（有效期 24 小时），损坏或过期会自动视为未命中。
 
-### 概念表 / Primitives
+---
 
-| 概念 | 含义 |
+## 架构与测试
+
+### 仓库结构
+
+| 路径 | 职责 |
 |---|---|
-| BV 号抽取 (extract_bvid) | 从纯 BV 号或完整 URL 里正则取出 BV 号，取不到就报错退出 |
-| 分P列表 (pages) | 每个分P有自己的 cid，字幕与音频都按 cid 定位；`all` 即遍历 |
-| 字幕择优 (find_best_subtitle) | AI 中文 > 中文自动 > 中文手动 > 任意 |
-| 原始时间戳 (body_to_srt) | 官方字幕带真实 from/to，直接转 SRT，不做估算 |
-| 估算时间戳 (asr_text_to_srt) | ASR 只有纯文本，按中文标点断句后估算时间，**明确标注为估算** |
-| 缓存 (Cache) | 24 小时 TTL 的 JSON 文件缓存，损坏即视为未命中 |
-| 音频取最低码率 (fetch_audio_url) | DASH 音轨里挑 bandwidth 最小的，够 ASR 用就行 |
+| `web_app.py` | 零依赖本地 Web 服务（`ThreadingHTTPServer`）、API 路由、BV 号解析、系统文件夹选择、本地 ASR 安装/卸载、合集后台任务与历史管理 |
+| `web/index.html` · `web/styles.css` · `web/app.js` | 原生静态前端界面（无构建步骤，统一使用 `textContent` 渲染） |
+| `bili_subtitle_extractor.py` | 核心五步流水线与 CLI 入口（视频信息 → 字幕择优 `ai-zh` > 中文 > 任意 → 最低码率音频与 Range 断点续传 → 本地/云端 ASR 与并行预取 → 落盘与缓存） |
+| `tests/test_web_app.py` | Web 服务与接口单元测试（33 条，不联网） |
+| `tests/test_extractor.py` | 核心逻辑、合集与并发流水线单元测试（71 条，不联网） |
 
-### 主流程
+### Web 接口一览
 
-```text
-输入 BV 号 / URL
-   │
-   ├─ extract_bvid（取不到 → 报错退出 1）
-   │
-   ├─ fetch_video_info ─► 标题 / UP主 / 分P + cid
-   │
-   ├─ 缓存命中？ ── 是 ─► 直接复用，跳过网络请求
-   │
-   └─ 否 ─► 逐分P处理
-          [2/5] fetch_subtitle_list（按 cid）
-                 │
-                 ├─ 有字幕 ─► find_best_subtitle → 下载 JSON → body_to_srt（真实时间戳）
-                 │
-                 └─ 无字幕 ─► [3/5] 下音频
-                                 ├─ --use-yt-dlp → download_audio_ytdlp
-                                 └─ 默认 → fetch_audio_url（最低码率）→ download_audio_direct（断点续传）
-                              [4/5] transcribe_siliconflow（multipart 上传）→ asr_text_to_srt（估算时间戳）
-                              清理临时音频
-          [5/5] save_output ─► subtitle.srt + subtitle.txt + metadata.json
-                              └─ 写回缓存
+- `GET`：`/api/config`、`/api/local-asr/status`、`/api/season/status`、`/api/history`、`/api/history/item`、`/api/download`
+- `POST`：`/api/extract-bvid`、`/api/video-info`、`/api/select-folder`、`/api/local-asr/install`、`/api/local-asr/uninstall`、`/api/history/delete`、`/api/extract`、`/api/season/extract`
+
+### 运行测试与检查
+
+```bash
+python -m compileall -q .
+python -m unittest discover -s tests   # 共 104 条用例（71 + 33），不联网
+node --check web/app.js               # 可选：前端脚本语法检查
 ```
 
-### 核心模块 / Core Modules
+---
 
-| 模块 | 位置 | 职责 |
+## 安全与隐私
+
+- **仅限本地访问**：Web 服务默认绑定 `127.0.0.1`。
+- **路径不泄露**：输出目录通过内存不透明令牌 `folder_token` 引用，接口响应与日志中不暴露本机完整路径。
+- **边界与同源校验**：静态资源与下载文件采用白名单与路径边界校验，拒绝符号链接；安装、卸载、合集提取、删除等写操作校验同源请求。
+- **不内置任何密钥**：云端 API Key 仅从环境变量、表单输入或 `--asr-key` 读取，不落盘不入库。
+- **合规边界**：本项目不绕过权限或破解付费内容，仅用于获取你有权观看的视频字幕，输出仅供个人学习与无障碍辅助。
+
+---
+
+## 与其他工具对比
+
+| | **本仓库 · bili-subtitle-extractor** | [bili-subtitle-universal](https://github.com/huanweide/bili-subtitle-universal) |
 |---|---|---|
-| CLI 入口 | `bili_subtitle_extractor.py` · `main()` | 参数解析、BV 号校验、`--list` 预览、异常收敛为退出码 1 |
-| 主流程 | `bili_subtitle_extractor.py` · `extract_subtitle()` | 五步流水线与分P循环 |
-| B站 API | `fetch_video_info` / `fetch_subtitle_list` / `fetch_audio_url` | 视频信息、字幕轨道、DASH 音轨 |
-| 下载 | `download_audio_direct` / `download_audio_ytdlp` | 直链断点续传 / yt-dlp 兜底 |
-| ASR | `transcribe_siliconflow` | multipart 上传音频，返回转写文本 |
-| 格式化 | `body_to_srt` / `asr_text_to_srt` / `fmt_srt_time` | 字幕 body 与 ASR 文本 → SRT + TXT |
-| 缓存 | `Cache` | 24h JSON 缓存，损坏容错 |
-| 工具 | `extract_bvid` / `safe_filename` / `build_ssl_context` | BV 号抽取、文件名消毒、SSL 上下文 |
-| 测试 | `tests/test_extractor.py` | 33 条断言，纯函数层，不联网 |
-
----
-
-## 加一个你自己的出口格式
-
-输出三件套都在 `save_output()` 里，加一种格式只需加一段写文件：
-
-```python
-def save_output(output_dir, bvid, title, page_num, srt_content, txt_content, metadata):
-    safe = safe_filename(title)
-    folder = os.path.join(output_dir, f"{bvid}_p{page_num}_{safe}")
-    os.makedirs(folder, exist_ok=True)
-    # 新增：顺手写一份 Markdown，方便丢进笔记软件
-    with open(os.path.join(folder, "subtitle.md"), "w", encoding="utf-8") as f:
-        f.write(f"# {title}\n\n{txt_content}\n")
-    ...
-```
-
-改完记得在 `tests/test_extractor.py` 里补一条断言——纯函数层改动都有测试兜底。
-
----
-
-## Python 还是 JS
-
-同一作者维护两个 B 站字幕项目，**定位不重叠，别选错**：
-
-| | **本仓库 · bili-subtitle-extractor**（Python CLI） | [bili-subtitle-universal](https://github.com/huanweide/bili-subtitle-universal)（油猴脚本） |
-|---|---|---|
-| 形态 | 终端一条命令 | 浏览器里点一下 |
-| 覆盖 | 专注 B 站 | **B站 + YouTube + 任意网页 `<video>`** |
-| 批量 | **`--page all` 一次跑完整合集** | 单次当前页面 |
-| 依赖 | **Python 3.10+ 标准库** | Tampermonkey + 浏览器 |
-| 自动化 | **可写进脚本 / 定时任务 / CI** | 需人工在页面操作 |
-| 无字幕 | 下载音频 → 硅基流动 ASR | 分段解码 → ASR（含断点续传） |
-
-> **如果你要「在浏览器里点一下就提取」，还要覆盖 YouTube / 任意网页——请用 [bili-subtitle-universal](https://github.com/huanweide/bili-subtitle-universal)。**
-> **如果你要「批量、离线、能写进脚本」——请用本仓库。**
-
----
-
-## 安全边界
-
-- **不内置任何 Key**：ASR Key 只从环境变量或 `--asr-key` 读取，仓库里不含任何密钥。
-- **只取你有权观看的内容**：本项目不绕权限、不破解付费内容。
-- **网络行为可审计**：只请求 B站官方接口与你指定的 ASR 端点；`--proxy` 让你自己掌握出口。
-- **不偷偷花你的钱**：只有「无字幕且你给了 Key」才会调用 ASR。
-- **输出仅作个人学习与无障碍辅助**，请遵守《著作权法》与 B 站相关规则。
-
----
-
-## 路线图 / Roadmap
-
-- ✅ BV 号 / URL 输入、字幕择优、多分P `--page all`
-- ✅ 无字幕 → 音频 → ASR 转写、直链断点续传、yt-dlp 兜底
-- ✅ 24h 本地缓存、`--list` 预览、代理与 SSL 开关
-- ✅ 零依赖单元测试 33 条（`tests/test_extractor.py`）
-- ⬜ 多语言字幕轨道选择（当前择优规则偏向中文）
-- ⬜ 输出格式扩展：VTT / Markdown
-- ⬜ 批量 BV 号清单输入（文件 / stdin）
-- ⬜ ASR 厂商可切换（当前仅硅基流动）
-
-想要哪个，欢迎在 [Issues](https://github.com/huanweide/bili-subtitle-extractor/issues) 里说一声。
-
----
-
-## 贡献 / Contributing
-
-1. Fork → 建分支 → 改代码
-2. `python tests/test_extractor.py` 必须全绿（33 条断言，不联网）
-3. 新增纯函数请同步补测试；联网逻辑请保持在 CLI 层，不要污染纯函数层
-4. 提 PR 时说明你验证过的真实 BV 号与命令（**不要贴 Key**）
-
-CI（`ci.yml`）在 Python 3.12 / 3.13 上跑：语法检查 + 单元测试 + CLI 冒烟；`ruff` 仅作提示，不阻断。
+| 形态 | **本地 Web 界面（主）+ Python CLI（辅）** | 浏览器油猴脚本 |
+| 覆盖范围 | 专注 B站（单视频 / 多分P / 合集） | B站 + YouTube + 任意网页 `<video>` |
+| 依赖 | **Python 3.10+ 标准库零强制依赖** | Tampermonkey + 浏览器 |
+| 无字幕转写 | **本地 `faster-whisper`（一键安装、真实时间戳）**或硅基流动 API | 分段解码 → ASR |
+| 批量与自动化 | **合集批量 + `--page all` + 可写脚本 / CI** | 当前页面随手提取 |
 
 ---
 
 ## License
 
-MIT — 详见 [LICENSE](LICENSE)。B 站相关名称归其各自所有者。
+MIT — 详见 [LICENSE](LICENSE)。B站相关名称归其各自所有者。
 
----
-
-## Star
-
-如果这个工具帮你省下了一次手动扒字幕的时间，**点个 Star 就是最好的回报**。
-
-**作者**：huanweide（[@huanweide](https://github.com/huanweide)）· MIT
+**作者**：huanweide（[@huanweide](https://github.com/huanweide)）
 
 **同一作者的其他工具**：
-
-- 🎬 [bili-subtitle-universal](https://github.com/huanweide/bili-subtitle-universal) · 全网视频字幕提取（浏览器点一下，含 YouTube）
-- 🔴 [live-subtitle](https://github.com/huanweide/live-subtitle) · 直播 / 会议实时中文字幕（本地识别）
-- 🎓 [zhihuishu-helper](https://github.com/huanweide/zhihuishu-helper) · 智慧树网课自动播放 / 断点续播
-- 🩺 [family-showcase](https://github.com/huanweide/huanweide) · 代码健康工具总览
-- 📦 [全部仓库](https://github.com/huanweide?tab=repositories)
+- [bili-subtitle-universal](https://github.com/huanweide/bili-subtitle-universal) · 全网视频字幕提取（浏览器油猴脚本，含 YouTube）
+- [live-subtitle](https://github.com/huanweide/live-subtitle) · 直播 / 会议实时中文字幕（本地识别）
+- [zhihuishu-helper](https://github.com/huanweide/zhihuishu-helper) · 智慧树网课自动播放 / 断点续播
+- [全部仓库](https://github.com/huanweide?tab=repositories)

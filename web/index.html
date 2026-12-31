@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>B站字幕提取器</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <rect x="2.5" y="6.5" width="19" height="14" rx="4" stroke="currentColor" stroke-width="2"/>
+            <path d="M8 3.5L10.5 6.5M16 3.5L13.5 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M7.5 13H12.5M7.5 16.5H16.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <div class="brand-title-row">
+            <h1>B站字幕提取器</h1>
+            <span class="version-pill" id="versionPill">v1.0.0</span>
+          </div>
+          <p class="brand-subtitle">粘贴完整链接自动提取 BV 号，获取官方/AI 字幕或通过 ASR 转写输出 SRT + TXT</p>
+        </div>
+      </div>
+      <div class="status-group">
+        <span class="status-pill status-neutral" id="envStdlibPill">零依赖内核</span>
+        <button type="button" class="status-pill status-pill-btn status-neutral" id="localAsrPill" title="点击查看或安装本地 ASR（faster-whisper）">检测本地 ASR…</button>
+        <span class="status-pill status-neutral" id="ytdlpPill">检测 yt-dlp…</span>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- 模块 1：BV 号提取模块 -->
+      <section class="card" id="bvExtractorCard" aria-labelledby="bvModuleTitle">
+        <div class="card-header">
+          <div>
+            <div class="step-label">工具模块</div>
+            <h2 id="bvModuleTitle">BV 号提取模块</h2>
+          </div>
+          <div class="header-actions">
+            <label class="toggle-chip" title="开启后提取到的 BV 号会自动同步到下方字幕提取；关闭后仅独立提取和复制">
+              <input type="checkbox" id="autoLinkBv" checked>
+              <span>自动联动字幕提取</span>
+            </label>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnPasteBv">粘贴</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnClearBv">清空</button>
+          </div>
+        </div>
+
+        <p class="card-desc">
+          粘贴包含 tracking 参数的完整 B站视频链接、带 BV 号的任意文本，或直接输入 BV 号，自动解析出标准 12 位 BV 号。
+        </p>
+
+        <div class="input-row">
+          <input
+            type="text"
+            id="bvRawInput"
+            class="input mono-input"
+            placeholder="粘贴完整 B站视频链接、含 BV 号的文本或纯 BV 号"
+            autocomplete="off"
+            spellcheck="false"
+          >
+          <button type="button" class="btn btn-primary" id="btnExtractBv">提取 BV 号</button>
+        </div>
+
+        <div class="inline-feedback hidden" id="bvFeedback" role="status" aria-live="polite"></div>
+
+        <div class="bv-result hidden" id="bvResultBox">
+          <div class="bv-result-main">
+            <div class="bv-result-meta">
+              <span class="badge badge-blue" id="bvInputTypeBadge">完整链接</span>
+              <span class="badge badge-pink hidden" id="bvPageBadge">P1</span>
+              <span class="badge badge-green hidden" id="bvSyncBadge">已联动字幕提取</span>
+              <span class="bv-caption">已提取 BV 号</span>
+            </div>
+            <div class="bv-value-row">
+              <code class="bv-code" id="bvOutputValue"></code>
+              <div class="bv-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btnCopyBv">复制 BV 号</button>
+                <button type="button" class="btn btn-accent btn-sm hidden" id="btnUseBv">同步到字幕提取</button>
+              </div>
+            </div>
+          </div>
+          <div class="bv-result-footer">
+            <span class="footer-label">纯净链接</span>
+            <a class="canonical-link" id="bvCanonicalLink" href="#" target="_blank" rel="noopener noreferrer"></a>
+            <button type="button" class="btn btn-link btn-sm" id="btnCopyCanonical">复制链接</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 模块 2：字幕提取 -->
+      <section class="card" id="extractCard" aria-labelledby="extractModuleTitle">
+        <div class="card-header">
+          <div>
+            <div class="step-label">主流程</div>
+            <h2 id="extractModuleTitle">字幕提取</h2>
+          </div>
+          <span class="hint-inline">直接输入 BV 号或完整链接均可</span>
+        </div>
+
+        <div class="form-grid">
+          <div class="field field-wide">
+            <label for="targetInput">BV 号 / 视频链接</label>
+            <div class="input-row">
+              <input
+                type="text"
+                id="targetInput"
+                class="input mono-input"
+                placeholder="输入 BV 号或完整 B站视频链接"
+                autocomplete="off"
+                spellcheck="false"
+              >
+              <button type="button" class="btn btn-secondary" id="btnQueryInfo">查询视频信息</button>
+              <button type="button" class="btn btn-primary" id="btnExtractSub">提取字幕</button>
+            </div>
+            <div class="field-subhint" id="targetParsedHint"></div>
+          </div>
+
+          <div class="field">
+            <label for="pageSelect">分P选择</label>
+            <select id="pageSelect" class="select">
+              <option value="1">第 1P（默认）</option>
+              <option value="all">全部分P</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="btnPickFolder">输出目录 <span class="required-mark" aria-hidden="true">*</span></label>
+            <div class="folder-picker" id="folderPicker">
+              <span class="folder-picker-text is-empty" id="selectedFolderLabel">未选择文件夹</span>
+              <div class="folder-picker-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btnPickFolder">选择文件夹</button>
+                <button type="button" class="btn btn-ghost btn-sm hidden" id="btnClearFolder">清除</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 视频信息预览（查询后显示） -->
+        <div class="video-info-panel hidden" id="videoInfoPanel">
+          <div class="video-info-top">
+            <div>
+              <h3 id="videoTitle"></h3>
+              <div class="video-meta-line" id="videoMetaLine"></div>
+            </div>
+            <span class="badge badge-neutral mono" id="videoBvidBadge"></span>
+          </div>
+          <div class="page-list" id="videoPageList"></div>
+          <div class="video-asr-tip hidden" id="videoNoSubAsrTip">
+            <span id="videoNoSubAsrTipText">检测到无字幕分P，安装本地 faster-whisper 后即可免 Key 提取（真实时间戳）。</span>
+            <button type="button" class="btn btn-primary btn-sm" id="btnQuickInstallLocalAsr">一键安装本地 ASR</button>
+          </div>
+          <!-- 合集面板（视频属于 ugc_season 时显示） -->
+          <div class="season-panel hidden" id="seasonPanel">
+            <div class="season-header">
+              <div class="season-title-wrap">
+                <div class="season-title-row">
+                  <span class="badge badge-pink">所属合集</span>
+                  <strong id="seasonTitle"></strong>
+                </div>
+                <div class="video-meta-line" id="seasonMetaLine"></div>
+              </div>
+              <select id="seasonSectionSelect" class="select season-section-select hidden" aria-label="筛选合集分栏"></select>
+            </div>
+            <div class="season-toolbar">
+              <div class="season-select-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="btnSeasonSelectAll">全选</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnSeasonSelectNone">全不选</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnSeasonSelectInvert">反选</button>
+              </div>
+              <div class="season-run-actions">
+                <select id="seasonPageModeSelect" class="select season-page-mode" aria-label="合集内多分P处理方式">
+                  <option value="1">多分P视频仅提 P1</option>
+                  <option value="all">多分P视频提全部分P</option>
+                </select>
+                <button type="button" class="btn btn-accent btn-sm" id="btnExtractSeason">提取所选合集</button>
+              </div>
+            </div>
+            <div class="season-episode-list" id="seasonEpisodeList"></div>
+          </div>
+        </div>
+
+        <!-- 高级选项 -->
+        <details class="advanced-box" id="advancedBox">
+          <summary>高级选项（无字幕 ASR、代理、缓存、下载方式）</summary>
+          <div class="advanced-grid">
+            <div class="field field-wide local-asr-card" id="localAsrInstallCard">
+              <div class="local-asr-card-top">
+                <div class="local-asr-card-info">
+                  <div class="local-asr-card-title-row">
+                    <strong>本地 ASR（faster-whisper）</strong>
+                    <span class="badge badge-neutral" id="localAsrStateBadge">检测中…</span>
+                  </div>
+                  <p class="local-asr-card-desc" id="localAsrStateDesc">
+                    内置 PyAV，可直接解码 .m4a，无需单独安装 ffmpeg；首次转写时自动下载模型。
+                  </p>
+                  <div class="local-asr-env-meta hidden" id="localAsrEnvMeta"></div>
+                </div>
+                <div class="local-asr-card-actions">
+                  <button type="button" class="btn btn-primary btn-sm" id="btnInstallLocalAsr">一键安装 faster-whisper</button>
+                  <button type="button" class="btn btn-danger-ghost btn-sm hidden" id="btnUninstallLocalAsr">卸载</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshLocalAsr">重新检测</button>
+                </div>
+              </div>
+              <pre class="local-asr-log hidden" id="localAsrInstallLog"></pre>
+            </div>
+
+            <div class="field" id="asrProviderField">
+              <label for="asrProviderSelect">ASR 引擎（无字幕时使用）</label>
+              <select id="asrProviderSelect" class="select">
+                <option value="auto">自动（有 Key 走硅基流动，否则本地 faster-whisper）</option>
+                <option value="faster-whisper" selected>本地 faster-whisper（免 Key，真实时间戳）</option>
+                <option value="siliconflow">硅基流动 API（需 Key）</option>
+              </select>
+              <div class="field-subhint" id="asrProviderHint">本地模式需可选安装：pip install faster-whisper</div>
+            </div>
+
+            <div class="field" id="asrModelField">
+              <label for="asrModelInput">云端 ASR 模型</label>
+              <input
+                type="text"
+                id="asrModelInput"
+                class="input mono-input"
+                placeholder="留空按引擎自动选择默认模型"
+                spellcheck="false"
+              >
+              <div class="field-subhint" id="asrModelHint"></div>
+            </div>
+
+            <div class="field" id="asrKeyField">
+              <label for="asrKeyInput">硅基流动 API Key（云端 ASR 时必需）</label>
+              <div class="password-wrap">
+                <input
+                  type="password"
+                  id="asrKeyInput"
+                  class="input mono-input"
+                  placeholder="sk-..."
+                  autocomplete="off"
+                  spellcheck="false"
+                >
+                <button type="button" class="btn btn-ghost btn-sm" id="btnToggleAsrKey">显示</button>
+              </div>
+              <div class="field-subhint" id="asrKeyEnvHint">仅用于当前请求，不会写入仓库或本地文件</div>
+            </div>
+
+            <div class="field">
+              <label for="proxyInput">HTTP 代理（可选）</label>
+              <input
+                type="text"
+                id="proxyInput"
+                class="input mono-input"
+                placeholder="例如：http://127.0.0.1:7890"
+                spellcheck="false"
+              >
+              <div class="field-subhint" id="proxyEnvHint"></div>
+            </div>
+
+            <div class="field field-wide local-asr-options" id="localAsrOptions">
+              <div class="field">
+                <label for="asrLocalModelSelect">本地 ASR 模型</label>
+                <select id="asrLocalModelSelect" class="select">
+                  <option value="tiny">tiny（最快 · 约 75MB）</option>
+                  <option value="base">base（很快 · 约 145MB）</option>
+                  <option value="small" selected>small（均衡推荐 · 约 465MB）</option>
+                  <option value="medium">medium（较高精度 · 约 1.5GB）</option>
+                  <option value="large-v3-turbo">large-v3-turbo（高精度较快 · 约 1.6GB）</option>
+                  <option value="large-v3">large-v3（最高精度 · 约 3.1GB）</option>
+                </select>
+                <div class="field-subhint" id="asrLocalModelHint"></div>
+              </div>
+              <div class="field">
+                <label for="asrDeviceSelect">本地设备</label>
+                <select id="asrDeviceSelect" class="select">
+                  <option value="auto">auto（自动）</option>
+                  <option value="cpu">cpu</option>
+                  <option value="cuda" selected>cuda（NVIDIA 显卡）</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="asrComputeTypeSelect">计算精度</label>
+                <select id="asrComputeTypeSelect" class="select">
+                  <option value="default">default（自动）</option>
+                  <option value="int8">int8（CPU 推荐）</option>
+                  <option value="float16" selected>float16（GPU 推荐）</option>
+                  <option value="int8_float16">int8_float16</option>
+                  <option value="float32">float32</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="asrLanguageSelect">识别语言</label>
+                <select id="asrLanguageSelect" class="select">
+                  <option value="auto">auto（自动检测）</option>
+                  <option value="zh-hans" selected>zh-hans（简体中文 · 推荐）</option>
+                  <option value="zh-hant">zh-hant（繁体中文）</option>
+                  <option value="zh">zh（中文 · 模型默认）</option>
+                  <option value="en">en（英语）</option>
+                  <option value="ja">ja（日语）</option>
+                  <option value="ko">ko（韩语）</option>
+                  <option value="yue">yue（粤语）</option>
+                </select>
+                <div class="field-subhint">中文视频若输出繁体，请选择 zh-hans（简体中文）</div>
+              </div>
+              <div class="field">
+                <label for="asrBatchSizeSelect">批处理大小（Batch Size）</label>
+                <select id="asrBatchSizeSelect" class="select">
+                  <option value="1">1（逐窗 · 最稳妥）</option>
+                  <option value="4" selected>4（GPU 省显存 · 默认）</option>
+                  <option value="8">8（GPU 推荐 · 提速明显）</option>
+                  <option value="16">16（GPU 高吞吐）</option>
+                </select>
+                <div class="field-subhint">GPU 选 4 / 8 可显著提升利用率（批处理需 VAD 切分，未勾选时自动启用）</div>
+              </div>
+              <div class="field">
+                <label for="asrBeamSizeSelect">束搜索（Beam Size）</label>
+                <select id="asrBeamSizeSelect" class="select">
+                  <option value="5" selected>5（默认高精度）</option>
+                  <option value="2">2（更快）</option>
+                  <option value="1">1（最快 · 适合批量）</option>
+                </select>
+                <div class="field-subhint">减小可减少解码开销，准确率可能微降</div>
+              </div>
+              <label class="checkbox-label field-wide">
+                <input type="checkbox" id="asrVadInput">
+                <span>启用 Silero VAD 过滤静音段（Batch Size &gt; 1 时将自动启用；完全关闭请选 Batch Size = 1）</span>
+              </label>
+            </div>
+
+            <div class="field field-wide checkboxes-field">
+              <label class="checkbox-label">
+                <input type="checkbox" id="useCacheInput" checked>
+                <span>启用 24h 本地缓存</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="useYtdlpInput">
+                <span>使用 yt-dlp 下载音频（兜底）</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="noSslVerifyInput">
+                <span>跳过 SSL 证书验证（不推荐）</span>
+              </label>
+              <label class="checkbox-label" title="合集或多分P时后台提前下载后续音频，与 GPU 转写并行">
+                <span>预下载并行</span>
+                <select id="prefetchSelect" class="select season-page-mode" aria-label="预下载并行队列长度">
+                  <option value="2" selected>2（推荐 · 并行预下载）</option>
+                  <option value="1">1（轻内存）</option>
+                  <option value="3">3（高缓冲）</option>
+                  <option value="0">0（关闭并行 · 串行）</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <!-- 状态与日志 -->
+        <div class="inline-feedback hidden" id="extractFeedback" role="status" aria-live="polite"></div>
+        <div class="season-progress hidden" id="seasonProgressPanel">
+          <div class="season-progress-top">
+            <span id="seasonProgressText">准备提取合集…</span>
+            <span class="season-progress-stats" id="seasonProgressStats">0 / 0</span>
+          </div>
+          <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="seasonProgressBar">
+            <div class="progress-fill" id="seasonProgressFill"></div>
+          </div>
+        </div>
+        <div class="log-panel hidden" id="logPanel">
+          <div class="log-title">执行日志</div>
+          <pre id="logContent"></pre>
+        </div>
+      </section>
+
+      <!-- 模块 3：结果预览与下载 -->
+      <section class="card hidden" id="resultCard" aria-labelledby="resultModuleTitle">
+        <div class="card-header">
+          <div>
+            <div class="step-label">输出预览</div>
+            <h2 id="resultModuleTitle">字幕结果</h2>
+          </div>
+          <div class="header-actions" id="resultDownloadBar">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnCopyResult">复制当前内容</button>
+            <a class="btn btn-primary btn-sm" id="btnDownloadSrt" href="#">下载 SRT</a>
+            <a class="btn btn-secondary btn-sm" id="btnDownloadTxt" href="#">下载 TXT</a>
+            <a class="btn btn-ghost btn-sm" id="btnDownloadJson" href="#">下载 JSON</a>
+          </div>
+        </div>
+
+        <div class="result-meta-bar" id="resultMetaBar"></div>
+
+        <!-- 多分P切换 -->
+        <div class="page-tabs hidden" id="resultPageTabs" role="tablist"></div>
+
+        <!-- 格式切换 -->
+        <div class="view-tabs" role="tablist">
+          <button type="button" class="tab-btn active" data-view="txt" role="tab" aria-selected="true">纯文本 (TXT)</button>
+          <button type="button" class="tab-btn" data-view="srt" role="tab" aria-selected="false">带时间戳 (SRT)</button>
+          <button type="button" class="tab-btn" data-view="json" role="tab" aria-selected="false">元信息 (JSON)</button>
+          <span class="tab-stats" id="resultStats"></span>
+        </div>
+
+        <pre class="preview-box" id="resultPreview"></pre>
+      </section>
+
+      <!-- 模块 4：本地已保存字幕 -->
+      <section class="card" id="historyCard" aria-labelledby="historyModuleTitle">
+        <div class="card-header">
+          <div>
+            <div class="step-label">本地文件</div>
+            <h2 id="historyModuleTitle">已保存字幕</h2>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnRefreshHistory">刷新列表</button>
+        </div>
+        <div class="history-empty" id="historyEmpty">选择输出文件夹后，可在此查看或刷新已保存的字幕记录。</div>
+        <div class="history-list hidden" id="historyList"></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
